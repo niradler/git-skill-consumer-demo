@@ -7,13 +7,13 @@
   "assets": {
     "skill": {
       "code-review": {
-        "spec": "v0.1.0-dev.12",
+        "spec": "v0.1.0-dev.16",
         "remote": "https://github.com/niradler/git-skill-demos",
         "runtimes": {
           "claude": {}
         },
-        "version": "v0.1.0-dev.12",
-        "commit": "adc3b6ecaa39ae989a1a1bd44ac42d5304fca8a1",
+        "version": "v0.1.0-dev.16",
+        "commit": "94d10ea4dcd2d1146c3a6564db91478f3294cd22",
         "canonical": "skills/code-review"
       }
     }
