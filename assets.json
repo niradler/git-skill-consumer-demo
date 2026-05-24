@@ -15,6 +15,16 @@
         "version": "v0.1.0-dev.16",
         "commit": "94d10ea4dcd2d1146c3a6564db91478f3294cd22",
         "canonical": "skills/code-review"
+      },
+      "running-skill-evals": {
+        "spec": "v0.1.0-dev.12",
+        "remote": "https://github.com/niradler/git-skill-demos",
+        "runtimes": {
+          "claude": {}
+        },
+        "version": "v0.1.0-dev.12",
+        "commit": "5f049984b19e79249917d823857de5e8fe01dca6",
+        "canonical": "skills/running-skill-evals"
       }
     }
   }
