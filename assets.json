@@ -1,8 +1,21 @@
 {
   "version": 1,
-  "assets": {
-    "skill": {},
-    "agent": {}
+  "config": {
+    "skillsRoot": "skills",
+    "agentsRoot": "agents"
   },
-  "config": {}
+  "assets": {
+    "skill": {
+      "code-review": {
+        "spec": "v0.1.0-dev.12",
+        "remote": "https://github.com/niradler/git-skill-demos",
+        "runtimes": {
+          "claude": {}
+        },
+        "version": "v0.1.0-dev.12",
+        "commit": "adc3b6ecaa39ae989a1a1bd44ac42d5304fca8a1",
+        "canonical": "skills/code-review"
+      }
+    }
+  }
 }
