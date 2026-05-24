@@ -1,231 +1,193 @@
 # Consumer demo flows
 
-This repo contains four scripted pull requests that walk through every consumer-side capability of `git-skill`. Each PR is a real, reviewable diff against `main`, intended to be read in order.
+This repo contains four real pull requests that walk through the consumer-side capabilities of `git-skill`. Each PR is a reviewable diff against the previous branch and tells one part of the story.
 
 | # | PR | Capability |
 |---|----|------------|
-| 1 | [`<PR-1-URL>`](<PR-1-URL>) | Install a skill pinned to a semver range |
-| 2 | [`<PR-2-URL>`](<PR-2-URL>) | Upgrade within the existing range |
-| 3 | [`<PR-3-URL>`](<PR-3-URL>) | Trial a `-dev` prerelease, then revert |
-| 4 | [`<PR-4-URL>`](<PR-4-URL>) | Roll back to a specific commit |
+| 1 | [Add code-review v0.1.0-dev.12](https://github.com/niradler/git-skill-consumer-demo/pull/1) | Install a skill at a dev tag |
+| 2 | [Upgrade code-review to v0.1.0-dev.16](https://github.com/niradler/git-skill-consumer-demo/pull/2) | Move to a newer dev tag after the producer ships |
+| 3 | [Add running-skill-evals](https://github.com/niradler/git-skill-consumer-demo/pull/3) | Multi-skill setup with independent pins |
+| 4 | [Rollback code-review](https://github.com/niradler/git-skill-consumer-demo/pull/4) | Revert to an older tag |
 
-All four PRs target the producer repo [`niradler/git-skill-demos`](https://github.com/niradler/git-skill-demos), which publishes the `code-review` skill (among others) under the `niradler/` namespace.
+All four PRs consume skills published by [`niradler/git-skill-demos`](https://github.com/niradler/git-skill-demos), the producer repo. Skills are stored on the producer under custom git refs (`refs/assets/skill/<name>`), tagged via `refs/asset-tags/skill/<name>/v<semver>`, and CI auto-publishes a new dev tag on every push to `main`.
 
 ---
 
-## PR #1 — Install `code-review` skill
+## PR #1 — Install `code-review` at `v0.1.0-dev.12`
 
-**Branch:** `feat/add-code-review` &middot; **Link:** [`<PR-1-URL>`](<PR-1-URL>)
+[PR #1](https://github.com/niradler/git-skill-consumer-demo/pull/1)
 
 ### What it shows
 
-The first thing a new consumer ever does: pull a skill from a producer remote into a fresh repo. The user picks a semver range (`^1.0.0`), `git skill` resolves it to a concrete tag, fetches the commit, writes the lock entry into `assets.json`, and materializes the canonical tree into the Claude runtime path. The PR diff is the smallest possible end-to-end example of the tool.
+The first thing a consumer does: pull a skill from a producer remote into a fresh repo. The user picks an exact dev tag, `git skill` resolves it against the producer's `refs/asset-tags/`, fetches the canonical commit, records the resolution in `assets.json`, and materializes the tree both at a canonical path (`skills/code-review/`) and into the Claude runtime path (`.claude/skills/code-review/`).
 
-### Commands run
+### Command
 
 ```bash
-# One-time per repo: scaffold assets.json and .gitignore entries.
-git skill init
-
-# Add the skill. niradler/ is the producer namespace; ^1.0.0 means
-# "any 1.x release >= 1.0.0". --from is required on the first add for
-# a given remote; subsequent adds for the same remote can omit it.
-git skill add niradler/code-review@^1.0.0 \
-    --from https://github.com/niradler/git-skill-demos
-
-# Materialize into .claude/skills/code-review/. add does this
-# automatically, but running install explicitly is harmless.
-git skill install
+git skill add code-review@v0.1.0-dev.12 \
+  --from https://github.com/niradler/git-skill-demos \
+  --runtime claude
 ```
 
 ### Diff highlights
 
-`assets.json` gains its first skill entry:
+[`assets.json`](../assets.json) gains its first skill entry:
 
-```diff
-   "assets": {
--    "skill": {},
-+    "skill": {
-+      "code-review": {
-+        "remote": "https://github.com/niradler/git-skill-demos",
-+        "spec": "^1.0.0",
-+        "version": "1.0.0",
-+        "commit": "a1b2c3d4e5f6...",
-+        "canonical": "skills/code-review",
-+        "runtimes": { "claude": {} }
-+      }
-+    },
-     "agent": {}
-   },
+```json
+"code-review": {
+  "spec": "v0.1.0-dev.12",
+  "remote": "https://github.com/niradler/git-skill-demos",
+  "runtimes": { "claude": {} },
+  "version": "v0.1.0-dev.12",
+  "commit": "adc3b6ecaa39ae989a1a1bd44ac42d5304fca8a1",
+  "canonical": "skills/code-review"
+}
 ```
 
-`.claude/skills/code-review/SKILL.md` and any supporting files appear as new tracked files — the full producer tree materialized at the resolved commit.
+The materialized SKILL.md + eval/ files appear in both `skills/code-review/` (canonical) and `.claude/skills/code-review/` (runtime).
 
 ### Lessons
 
-- **Spec vs resolution.** You write a semver *range* (`^1.0.0`); `git-skill` records both that range (`spec`) and the concrete *resolution* (`version` + `commit`). The commit SHA is what makes installs reproducible.
-- **`--from` is sticky.** Once a remote is associated with a namespace in `assets.json`, you don't need `--from` on subsequent `add` / `update` calls for that namespace.
-- **The materialized tree is committed.** Reviewers see the actual skill content in the PR, not just a SHA. Fresh clones work offline.
+- **Spec vs resolution.** `spec` records what the user asked for. `version` + `commit` record what got resolved. The commit SHA is what makes a fresh clone bit-identical.
+- **`--from` registers the remote.** Subsequent operations for this skill won't need it.
+- **`--runtime` controls materialization.** Without it, only the canonical copy is written. The built-in `claude` runtime maps a skill directory to `.claude/skills/<name>/` by default.
+- **Materialized tree is committed.** Reviewers see the actual skill content in the PR, and fresh clones work offline (no network round-trip needed at install time if the commits are reachable).
 
 ---
 
-## PR #2 — Upgrade `code-review` to 1.1.0
+## PR #2 — Upgrade `code-review` to `v0.1.0-dev.16`
 
-**Branch:** `chore/upgrade-code-review` &middot; **Link:** [`<PR-2-URL>`](<PR-2-URL>)
+[PR #2](https://github.com/niradler/git-skill-consumer-demo/pull/2)
 
 ### What it shows
 
-The producer ships `code-review@1.1.0` (a minor release that still satisfies the consumer's `^1.0.0` spec). The consumer runs a single `update` command; the lock file's `version` and `commit` fields flip, and the materialized tree gets the new content. No spec edit needed — the existing constraint already permits the upgrade.
+The producer touches `skills/code-review/SKILL.md` (adds a new common-mistake bullet) and pushes to `main`. CI auto-publishes `v0.1.0-dev.16`. The consumer takes the new version.
 
-### Commands run
+### Command
 
 ```bash
-# Re-resolve every asset against its spec. Use --dry-run first to
-# preview what would change.
-git skill update --dry-run
+git skill remove code-review
+git skill add code-review@v0.1.0-dev.16 \
+  --from https://github.com/niradler/git-skill-demos \
+  --runtime claude
+```
 
-# Apply the update to just code-review.
-git skill update code-review
+### Why remove + re-add?
+
+Dev tags are immutable points (each `dev.N` is a distinct tag pinned to a CI run number). `git skill update` re-resolves the existing spec — if the spec is exact (`v0.1.0-dev.12`), update finds nothing newer. For prod releases (`v0.1.0`, `v0.2.0`), a semver range like `^0.1` would let `update` move freely; dev tags require an explicit re-add.
+
+### Diff highlights
+
+```diff
+-  "spec": "v0.1.0-dev.12",
+-  "version": "v0.1.0-dev.12",
+-  "commit": "adc3b6ecaa39ae989a1a1bd44ac42d5304fca8a1",
++  "spec": "v0.1.0-dev.16",
++  "version": "v0.1.0-dev.16",
++  "commit": "94d10ea4dcd2d1146c3a6564db91478f3294cd22",
+```
+
+Both `skills/code-review/SKILL.md` and `.claude/skills/code-review/SKILL.md` gain the new bullet inline in the PR diff.
+
+### Lessons
+
+- **Dev tags are immutable.** Each `v0.1.0-dev.N` points at a specific CI run's commit. Consumers opt into each one explicitly.
+- **The PR diff is the audit trail.** Reviewers see the actual content change, not just a version bump in a lock file.
+
+---
+
+## PR #3 — Add `running-skill-evals` (multi-skill setup)
+
+[PR #3](https://github.com/niradler/git-skill-consumer-demo/pull/3)
+
+### What it shows
+
+A consumer can pull any number of skills from the same (or different) producers into one `assets.json`. Each entry is pinned independently.
+
+### Command
+
+```bash
+git skill add running-skill-evals@v0.1.0-dev.12 \
+  --from https://github.com/niradler/git-skill-demos \
+  --runtime claude
+```
+
+### Why `running-skill-evals`?
+
+It's the skill that teaches Claude Code how to run behavior evals locally via the `Task` tool (subagent fan-out). The producer's `promote.yml` workflow runs only structure-tier evals in CI — behavior evals are expected to be run locally by the skill author against their Claude Code session before opening a promotion PR. Consuming `running-skill-evals` gives the consumer that flow too.
+
+### Diff highlights
+
+After this PR, [`assets.json`](../assets.json) holds two skill entries:
+
+```json
+"skill": {
+  "code-review": {
+    "version": "v0.1.0-dev.16",
+    "commit": "94d10ea4...",
+    ...
+  },
+  "running-skill-evals": {
+    "version": "v0.1.0-dev.12",
+    "commit": "5f049984...",
+    ...
+  }
+}
+```
+
+### Lessons
+
+- **One lock file, many skills.** Each entry resolves independently. A bump to one skill doesn't touch the others.
+- **Same producer, different versions.** The two skills here both come from `niradler/git-skill-demos` but pin to different dev tags — fine, because each `refs/asset-tags/skill/<name>/v...` is independent.
+
+---
+
+## PR #4 — Rollback `code-review` to `v0.1.0-dev.12`
+
+[PR #4](https://github.com/niradler/git-skill-consumer-demo/pull/4)
+
+### What it shows
+
+Suppose the upgrade in PR #2 introduced a regression in our internal usage. We want to go back to the previous good version without waiting for the producer to publish a fix.
+
+### Command
+
+```bash
+git skill remove code-review
+git skill add code-review@v0.1.0-dev.12 \
+  --from https://github.com/niradler/git-skill-demos \
+  --runtime claude
 ```
 
 ### Diff highlights
 
-`assets.json` changes only two fields:
+`assets.json` `code-review` snaps back:
 
 ```diff
-   "code-review": {
-     "remote": "https://github.com/niradler/git-skill-demos",
-     "spec": "^1.0.0",
--    "version": "1.0.0",
--    "commit": "a1b2c3d4e5f6...",
-+    "version": "1.1.0",
-+    "commit": "f7e8d9c0b1a2...",
-     "canonical": "skills/code-review",
-     "runtimes": { "claude": {} }
-   }
+-  "spec": "v0.1.0-dev.16",
+-  "version": "v0.1.0-dev.16",
+-  "commit": "94d10ea4dcd2d1146c3a6564db91478f3294cd22",
++  "spec": "v0.1.0-dev.12",
++  "version": "v0.1.0-dev.12",
++  "commit": "adc3b6ecaa39ae989a1a1bd44ac42d5304fca8a1",
 ```
 
-`.claude/skills/code-review/SKILL.md` shows the producer's edits inline in the PR — added rubric items, clarified phrasing, whatever shipped in `1.1.0`. Reviewers can read the actual content change, not just trust a version bump.
+Both materialized trees drop the dev.16-only common-mistake bullet. `running-skill-evals` is untouched.
 
 ### Lessons
 
-- **`update` respects the spec.** `^1.0.0` means "any 1.x". `update` will *not* cross a major boundary — to take `2.0.0` you must edit `spec` yourself.
-- **Lock-file commit pinning is the whole point.** Two teammates running `git skill install` on the same `assets.json` get bit-identical trees because resolution happens at `update` time, not `install` time.
-- **PR diff = full audit trail.** The materialized files surface the prose change directly in the PR. No need to chase tag-vs-tag diffs in the producer repo.
-
----
-
-## PR #3 — Trial `1.2.0-dev` prerelease, then revert
-
-**Branch:** `experiment/code-review-dev` &middot; **Link:** [`<PR-3-URL>`](<PR-3-URL>)
-
-### What it shows
-
-The producer is iterating on `code-review` in its `1.2.0-dev.N` channel (the CI-published dev tags from `publish.yml`). The consumer wants to take it for a spin without committing to the new version. This PR widens the spec to admit prereleases, runs `update`, evaluates the new behavior, and — because the team isn't ready — reverts the spec change on the same branch before merge.
-
-The PR's *final* state is unchanged from `main`, but the commit history on the branch tells the story.
-
-### Commands run
-
-```bash
-# Commit A on the branch — opt into the dev channel:
-git skill update code-review --spec '^1.2.0-dev'
-git add assets.json .claude/skills/code-review/
-git commit -m "trial: pin code-review to ^1.2.0-dev"
-
-# ... try it out locally, run agents against it, decide it's not ready ...
-
-# Commit B — back out:
-git skill update code-review --spec '^1.0.0'
-git add assets.json .claude/skills/code-review/
-git commit -m "revert: return code-review to ^1.0.0"
-```
-
-### Diff highlights
-
-The intermediate commit on the branch shows the dev pin:
-
-```diff
-   "code-review": {
-     "remote": "https://github.com/niradler/git-skill-demos",
--    "spec": "^1.0.0",
--    "version": "1.1.0",
--    "commit": "f7e8d9c0b1a2...",
-+    "spec": "^1.2.0-dev",
-+    "version": "1.2.0-dev.7",
-+    "commit": "33aa44bb55cc...",
-     "canonical": "skills/code-review",
-     "runtimes": { "claude": {} }
-   }
-```
-
-The follow-up commit flips both fields back. Net diff vs `main` is zero, so the merged PR is empty — but the branch shows the experiment was conducted safely.
-
-### Lessons
-
-- **Prereleases are opt-in.** A standard `^1.0.0` will never resolve to `1.2.0-dev.N`. You have to explicitly write `-dev` (or `>=1.2.0-0`) into the spec to receive them. This protects you from accidentally picking up unstable producer commits.
-- **The lock file is your safety net.** Even a wild experiment with dev tags can be reverted by one `update --spec` call. Nothing about the dev pin contaminates `main`.
-- **Branch history is the experiment log.** Keep the trial commits in the PR description even if you squash-merge; they document *why* you didn't take the upgrade.
-
----
-
-## PR #4 — Roll back to an older commit
-
-**Branch:** `hotfix/code-review-rollback` &middot; **Link:** [`<PR-4-URL>`](<PR-4-URL>)
-
-### What it shows
-
-`1.1.0` shipped a regression — say, a rubric item that produces false positives in the consumer's CI. The consumer needs to go back to the known-good `1.0.0` *immediately*, without waiting for the producer to publish a fix. This PR pins `commit` directly in `assets.json` (bypassing spec resolution), runs `install`, and the materialized tree restores byte-for-byte to the older state.
-
-### Commands run
-
-```bash
-# Look up the commit SHA you want from the producer history:
-git skill log code-review
-
-# Edit assets.json by hand to pin the older commit. Setting `commit`
-# explicitly tells install to skip spec resolution and use the SHA as-is.
-$EDITOR assets.json
-
-# Materialize the pinned commit — overwrites .claude/skills/code-review/
-# with the older tree.
-git skill install
-```
-
-### Diff highlights
-
-`assets.json` keeps the old `spec` but overrides `version` + `commit` to the rollback target:
-
-```diff
-   "code-review": {
-     "remote": "https://github.com/niradler/git-skill-demos",
-     "spec": "^1.0.0",
--    "version": "1.1.0",
--    "commit": "f7e8d9c0b1a2...",
-+    "version": "1.0.0",
-+    "commit": "a1b2c3d4e5f6...",
-     "canonical": "skills/code-review",
-     "runtimes": { "claude": {} }
-   }
-```
-
-The `.claude/skills/code-review/` tree reverts to exactly what shipped in PR #1 — the diff is the inverse of PR #2. Anyone running `git skill install` from this commit gets the same `1.0.0` tree.
-
-### Lessons
-
-- **`commit` wins over `spec`.** When both are present, `install` honors the explicit SHA. `update` will rewrite both fields the next time you run it, so a rollback is sticky only until someone re-resolves.
-- **Rollback ≠ producer rollback.** You did not touch the producer repo. Other teams on `1.1.0` are unaffected; this is a purely local override.
-- **Tag the rollback in the PR.** Add a comment on the producer's `1.1.0` release issue (or open a new one) so the producer learns about the regression. The lock file is your private workaround, not a public fix.
+- **Rollback is local.** You did not touch the producer. Other teams on dev.16 are unaffected.
+- **Fully reproducible.** A fresh clone + `git skill install` resolves directly to dev.12 — no replay of intermediate states needed.
+- **Open an issue upstream.** The lock file is your private workaround. Tell the producer about the regression so it can be fixed properly.
 
 ---
 
 ## After all four PRs
 
-A reader who follows the repo's PR history end-to-end will have seen:
+A reader who walks the PR chain sees:
 
-- The `assets.json` lifecycle: empty → first entry → version bump → spec widen → spec revert → commit pin.
-- The materialized `.claude/skills/code-review/` tree moving in lockstep with the lock file at every step.
-- The four `git skill` subcommands a consumer actually uses day-to-day: `add`, `update`, `install`, `remove` (the last not exercised in PRs but documented in [`README.md`](../README.md)).
-- The interplay between **producer release cadence** and **consumer pin discipline** — semver ranges, dev channels, and SHA pins each serve a different need.
+- The `assets.json` lifecycle: empty → first entry → version bump → second entry added → first entry rolled back.
+- The materialized trees in both `skills/` (canonical) and `.claude/skills/` (runtime) moving in lockstep with the lock file at every step.
+- The four consumer subcommands: `add`, `remove`, `install` (implicit on add), and the producer-side `discover`.
 
-For the producer-side equivalent (authoring, evals, publish, promote workflows), see [`niradler/git-skill-demos`](https://github.com/niradler/git-skill-demos).
+For the producer-side equivalent — authoring skills, evals, publish + promote CI workflows — see [`niradler/git-skill-demos`](https://github.com/niradler/git-skill-demos).
